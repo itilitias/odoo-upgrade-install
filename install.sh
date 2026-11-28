@@ -11,8 +11,13 @@
 #   OUP_YES=1 (ikke spør), OUP_DRY_RUN=1 (lag filene, men ikke last ned bilder eller start).
 
 set -eu
+umask 077   # filer vi lager (.env med passord) er bare lesbare for eieren
 
 BASE_URL="${OUP_BASE_URL:-https://raw.githubusercontent.com/itilitias/odoo-upgrade-install/main}"
+case "$BASE_URL" in
+  https://*|file://*|/*) ;;
+  *) printf 'ERROR/FEIL: OUP_BASE_URL must start with https:// (or be a local folder).\n' >&2; exit 1 ;;
+esac
 OS="$(uname -s)"
 ARCH="$(uname -m)"
 
@@ -127,7 +132,10 @@ else
   if [ -z "$TUNNEL_TOKEN" ] && [ "${OUP_YES:-0}" != "1" ] && [ -r /dev/tty ]; then
     say "$(T "Valgfritt: Cloudflare Tunnel (anbefalt) gir adresser og HTTPS uten at du åpner porter. Lag en tunnel i Cloudflare Zero Trust og lim inn tokenet her. Trykk Enter for å hoppe over." "Optional: Cloudflare Tunnel (recommended) gives you addresses and HTTPS without opening ports. Create a tunnel in Cloudflare Zero Trust and paste the token here. Press Enter to skip.")"
     printf '%s ' "$(T "Tunnel-token:" "Tunnel token:")" > /dev/tty
+    stty -echo < /dev/tty 2>/dev/null || true
     read -r TUNNEL_TOKEN < /dev/tty || TUNNEL_TOKEN=""
+    stty echo < /dev/tty 2>/dev/null || true
+    printf '\n' > /dev/tty
   fi
   {
     sed -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(rand 40)|" \
@@ -136,6 +144,7 @@ else
     [ "$HTTP_PORT" = 80 ] || echo "HTTP_PORT=$HTTP_PORT"
     [ "$HTTPS_PORT" = 443 ] || echo "HTTPS_PORT=$HTTPS_PORT"
     [ "$PANEL_PORT" = 8100 ] || echo "PANEL_PORT=$PANEL_PORT"
+    [ -z "${OUP_BIND_ADDR:-}" ] || echo "BIND_ADDR=$OUP_BIND_ADDR"
     [ -z "${OUP_VERSION:-}" ] || echo "OUP_VERSION=$OUP_VERSION"
     [ -z "${OUP_REGISTRY:-}" ] || echo "OUP_REGISTRY=$OUP_REGISTRY"
     if [ -n "$TUNNEL_TOKEN" ]; then
@@ -158,13 +167,16 @@ fi
 REG="${OUP_REGISTRY:-$(sed -n 's/^OUP_REGISTRY=//p' .env | tail -1)}"; REG="${REG:-license.itilitilabs.com}"
 REG_HOST="${REG%%/*}"
 case "$REG_HOST" in
-  license.itilitilabs.com|license.labcore.no|license.*)  # vårt eget register: krever lisensnøkkel (gratisnøkkel finnes)
+  license.itilitilabs.com|license.labcore.no)  # vårt eget register: krever lisensnøkkel (gratisnøkkel finnes)
     if ! grep -qs "\"$REG_HOST\"" "$HOME/.docker/config.json"; then
       KEY="${OUP_LICENSE_KEY:-}"
       if [ -z "$KEY" ] && [ "${OUP_YES:-0}" != "1" ] && [ -r /dev/tty ]; then
         say "$(T "Bildene hentes fra et privat register og krever en nøkkel. Har du ikke en, få en gratis her: https://$REG_HOST/gratis" "The images come from a private registry and need a key. If you do not have one, get a free key here: https://$REG_HOST/gratis")"
         printf '%s ' "$(T "Lisensnøkkel (OUP-...):" "License key (OUP-...):")" > /dev/tty
+        stty -echo < /dev/tty 2>/dev/null || true
         read -r KEY < /dev/tty || KEY=""
+        stty echo < /dev/tty 2>/dev/null || true
+        printf '\n' > /dev/tty
       fi
       [ -n "$KEY" ] || die "$(T "Lisensnøkkel mangler. Sett OUP_LICENSE_KEY=OUP-... og kjør på nytt. Gratisnøkkel: https://$REG_HOST/gratis" "License key is missing. Set OUP_LICENSE_KEY=OUP-... and run again. Free key: https://$REG_HOST/gratis")"
       printf '%s' "$KEY" | docker login "$REG_HOST" -u lisens --password-stdin >/dev/null 2>&1 \
@@ -193,7 +205,13 @@ HOST="$(hostname -I 2>/dev/null | awk '{print $1}')"
 CODE="$(sed -n 's/^SETUP_CODE=//p' .env | tail -1)"
 say ""
 say "$(T "Ferdig. Åpne panelet og gjør oppsettet:" "Done. Open the panel and complete the setup:")"
-say "    http://$HOST:$PANEL_PORT"
+BIND="$(sed -n 's/^BIND_ADDR=//p' .env | tail -1)"; BIND="${BIND:-127.0.0.1}"
+if [ "$BIND" = "127.0.0.1" ]; then
+  say "    http://localhost:$PANEL_PORT"
+  say "$(T "Panelet er bare nåbart fra denne maskinen (av sikkerhetshensyn). Fra en annen maskin: ssh -L $PANEL_PORT:127.0.0.1:$PANEL_PORT bruker@$HOST og åpne http://localhost:$PANEL_PORT. For lokalnettet: sett BIND_ADDR=0.0.0.0 i $DIR/.env og kjør docker compose up -d. Anbefalt: Cloudflare Tunnel." "The panel is only reachable from this machine (for security). From another machine: ssh -L $PANEL_PORT:127.0.0.1:$PANEL_PORT user@$HOST and open http://localhost:$PANEL_PORT. For the local network: set BIND_ADDR=0.0.0.0 in $DIR/.env and run docker compose up -d. Recommended: Cloudflare Tunnel.")"
+else
+  say "    http://$HOST:$PANEL_PORT"
+fi
 say ""
 if grep -qs '^CLOUDFLARE_TUNNEL_TOKEN=.' .env; then
   say "$(T "Cloudflare Tunnel er slått på. I Cloudflare legger du til et vertsnavn (for eksempel *.firma.no) med tjeneste http://caddy:80." "Cloudflare Tunnel is on. In Cloudflare, add a hostname (for example *.company.com) with service http://caddy:80.")"
