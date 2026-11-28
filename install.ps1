@@ -13,6 +13,7 @@
 $ErrorActionPreference = 'Stop'
 
 $BaseUrl = if ($env:OUP_BASE_URL) { $env:OUP_BASE_URL } else { 'https://raw.githubusercontent.com/itilitias/odoo-upgrade-install/main' }
+if ($BaseUrl -notmatch '^https://' -and -not (Test-Path -LiteralPath $BaseUrl -PathType Container)) { throw 'ERROR/FEIL: OUP_BASE_URL must start with https:// (or be a local folder).' }
 $Dir     = if ($env:OUP_DIR) { $env:OUP_DIR } else { Join-Path $env:USERPROFILE 'odoo-upgrade' }
 $Yes     = $env:OUP_YES -eq '1'
 $DryRun  = $env:OUP_DRY_RUN -eq '1'
@@ -180,6 +181,7 @@ if (Test-Path .env) {
   if ($http  -ne 80)   { $extra += "HTTP_PORT=$http" }
   if ($https -ne 443)  { $extra += "HTTPS_PORT=$https" }
   if ($panel -ne 8100) { $extra += "PANEL_PORT=$panel" }
+  if ($env:OUP_BIND_ADDR) { $extra += "BIND_ADDR=$($env:OUP_BIND_ADDR)" }
   if ($env:OUP_VERSION)  { $extra += "OUP_VERSION=$($env:OUP_VERSION)" }
   if ($env:OUP_REGISTRY) { $extra += "OUP_REGISTRY=$($env:OUP_REGISTRY)" }
   # UTF-8 uten BOM og med LF: Docker Compose tåler ikke BOM i .env
@@ -193,7 +195,7 @@ if ($DryRun) { Say (T "Prøvekjøring: filene er laget i $Dir, men ingenting er 
 
 $Reg = if ($env:OUP_REGISTRY) { $env:OUP_REGISTRY } else { 'license.itilitilabs.com' }
 $RegHost = ($Reg -split '/')[0]
-if ($RegHost -like 'license.*') {
+if ($RegHost -in @('license.itilitilabs.com', 'license.labcore.no')) {
   $cfg = Join-Path $env:USERPROFILE '.docker\config.json'
   $loggedIn = (Test-Path $cfg) -and ((Get-Content $cfg -Raw) -match [regex]::Escape("`"$RegHost`""))
   if (-not $loggedIn) {

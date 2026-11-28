@@ -38,6 +38,13 @@ if [ "$OS" = "Linux" ] && [ "$(id -u)" -ne 0 ]; then
   die "$(T "Kjør som administrator: sudo sh uninstall.sh" "Run as administrator: sudo sh uninstall.sh")"
 fi
 DIR="${OUP_DIR:-$DEFAULT_DIR}"
+case "$DIR" in
+  /*) ;;
+  *) die "$(T "OUP_DIR må være en full sti (starter med /): $DIR" "OUP_DIR must be a full path (starting with /): $DIR")" ;;
+esac
+case "$DIR" in
+  /|/bin|/boot|/dev|/etc|/home|/lib|/opt|/root|/sbin|/usr|/var|"$HOME"|/Users|/Users/*/) die "$(T "Nektet: $DIR er ikke en panelmappe." "Refused: $DIR is not a panel folder.")" ;;
+esac
 have docker || die "$(T "Docker finnes ikke på denne maskinen, så det er ingenting å fjerne her." "Docker is not installed on this machine, so there is nothing to remove here.")"
 docker info >/dev/null 2>&1 || die "$(T "Docker svarer ikke. Start Docker og prøv igjen." "Docker is not responding. Start Docker and try again.")"
 
@@ -73,8 +80,9 @@ release_license() {  # bruker panelets egen funksjon, så det virker uansett hvo
   esac
 }
 
-COMPOSE=""
-if [ -f "$DIR/docker-compose.yml" ]; then COMPOSE="docker compose --project-directory $DIR -p odoo-upgrade"; fi
+HAVE_COMPOSE=""
+compose() { docker compose --project-directory "$DIR" -p odoo-upgrade "$@"; }
+if [ -f "$DIR/docker-compose.yml" ]; then HAVE_COMPOSE=1; fi
 
 # ---------------------------------------------------------------- hva finnes
 
@@ -134,12 +142,12 @@ if [ -n "$INST_CONTS" ]; then
   # shellcheck disable=SC2086
   docker rm -f $INST_CONTS >/dev/null 2>&1 || true
 fi
-if [ -n "$COMPOSE" ]; then
+if [ -n "$HAVE_COMPOSE" ]; then
   say "$(T "Stopper og fjerner panelpakken ..." "Stopping and removing the panel package ...")"
   if [ "$PURGE" = 1 ]; then
-    COMPOSE_PROFILES="*" $COMPOSE down --remove-orphans --rmi all --volumes 2>&1 | sed 's/^/  /' || true
+    COMPOSE_PROFILES="*" compose down --remove-orphans --rmi all --volumes 2>&1 | sed 's/^/  /' || true
   else
-    COMPOSE_PROFILES="*" $COMPOSE down --remove-orphans --rmi all 2>&1 | sed 's/^/  /' || true
+    COMPOSE_PROFILES="*" compose down --remove-orphans --rmi all 2>&1 | sed 's/^/  /' || true
   fi
 elif [ -n "$PROJ_CONTS" ]; then
   # shellcheck disable=SC2086
