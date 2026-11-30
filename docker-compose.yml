@@ -11,6 +11,9 @@ name: odoo-upgrade
 
 x-worker: &worker
   restart: unless-stopped
+  # Ingen nye rettigheter via suid-filer i containeren
+  security_opt:
+    - no-new-privileges:true
   depends_on:
     db:
       condition: service_healthy
@@ -36,6 +39,8 @@ services:
   db:
     image: postgres:17
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_USER: odoo
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Kjør installasjonsskriptet, eller kopier .env.example til .env}
@@ -61,6 +66,19 @@ services:
   panel:
     image: ${OUP_REGISTRY:-license.itilitilabs.com}/oup-panel:${OUP_VERSION:-latest}
     restart: unless-stopped
+    # Panelet har Docker-socketen, så alt det ikke trenger skrus av: ingen nye rettigheter via suid-filer, og bare de
+    # Linux-rettighetene filarbeid i /data krever.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+      - KILL
     depends_on:
       db:
         condition: service_healthy
@@ -116,6 +134,8 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     # Første oppstart: en tom konfigurasjon som bare svarer 404. Panelet erstatter den (og fornyer den ved hver endring).
     entrypoint:
       - sh
@@ -136,6 +156,10 @@ services:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
     profiles: ["tunnel"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
