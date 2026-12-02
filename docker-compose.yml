@@ -14,10 +14,15 @@ x-worker: &worker
   # Ingen nye rettigheter via suid-filer i containeren
   security_opt:
     - no-new-privileges:true
+  # NET_ADMIN lar workeren sette brannmurregelen som stenger utgående nettverk for kundens Odoo-moduler
+  # (se EGRESS_MODE). Workeren kjører ellers som før.
+  cap_add:
+    - NET_ADMIN
   depends_on:
     db:
       condition: service_healthy
   environment: &worker-env
+    EGRESS_MODE: ${EGRESS_MODE:-enforce}
     DB_HOST: db
     DB_USER: odoo
     DB_PASSWORD: ${POSTGRES_PASSWORD:?Kjør installasjonsskriptet, eller kopier .env.example til .env}
@@ -123,6 +128,8 @@ services:
       NOTIFY_EMAIL_FROM: ${NOTIFY_EMAIL_FROM:-}
       NOTIFY_EMAIL_TO: ${NOTIFY_EMAIL_TO:-}
       TEAMS_WEBHOOK_URL: ${TEAMS_WEBHOOK_URL:-}
+      # Utgående nettverk for kundens moduler i instanser: enforce (standard), warn eller off
+      EGRESS_MODE: ${EGRESS_MODE:-enforce}
     volumes:
       - ${OUP_DATA:-oup-data}:/data
       - caddy-config:/caddy
