@@ -8,7 +8,8 @@
 # Kjør den på nytt for å oppdatere filene; .env og passordene dine beholdes.
 #
 # Valg (miljøvariabler): OUP_DIR (mappe), OUP_VERSION, OUP_REGISTRY, OUP_BASE_URL (hvor filene hentes fra),
-#   OUP_YES=1 (ikke spør), OUP_DRY_RUN=1 (lag filene, men ikke last ned bilder eller start).
+#   OUP_YES=1 (ikke spør), OUP_DRY_RUN=1 (lag filene, men ikke last ned bilder eller start),
+#   OUP_STYLE=full|short (utfyllende forklaringer for nybegynnere, eller korte; ellers spørres du).
 
 set -eu
 umask 077   # filer vi lager (.env med passord) er bare lesbare for eieren
@@ -27,7 +28,7 @@ T() { if [ "$L" = nb ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 
 say()  { printf '%s\n' "$*"; }
 warn() { printf '%s %s\n' "$(T OBS NOTE):" "$*" >&2; }
-die()  { printf '%s %s\n' "$(T FEIL ERROR):" "$*" >&2; exit 1; }
+die()  { printf '%s %s\n' "$(T FEIL ERROR):" "$*" >&2; printf '%s\n' "$(T "Kom du ikke videre? Ta et skjermbilde av hele vinduet og send det til oss. Du kan trygt kjøre kommandoen på nytt." "Stuck? Take a screenshot of the whole window and send it to us. You can safely run the command again.")" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # ---------------------------------------------------------------- system
@@ -58,7 +59,43 @@ confirm() {  # confirm "spørsmål": ja hvis OUP_YES=1 eller svaret er j/y; uten
   return 0
 }
 
+
+# Forklaringsnivå: full (utfyllende, standard) eller short (kort). OUP_STYLE=short|full velger uten å spørre.
+STYLE="${OUP_STYLE:-}"
+case "$STYLE" in short|full) ;; *) STYLE="" ;; esac
+if [ -z "$STYLE" ]; then
+  STYLE=full
+  if [ "${OUP_YES:-0}" != "1" ] && [ -r /dev/tty ]; then
+    say ""
+    say "$(T "Hvor mye forklaring vil du ha underveis?" "How much explanation do you want along the way?")"
+    say "$(T "  1) Utfyllende: jeg forklarer hva hvert steg er og hvorfor (anbefalt hvis du er usikker)" "  1) Detailed: I explain what each step is and why (recommended if you are unsure)")"
+    say "$(T "  2) Kort: bare hva som skjer" "  2) Short: just what is happening")"
+    printf '%s ' "$(T "Velg 1 eller 2 [1]" "Choose 1 or 2 [1]")" > /dev/tty
+    read -r ans < /dev/tty || ans=""
+    case "$ans" in 2*) STYLE=short ;; esac
+  fi
+fi
+explain() { if [ "$STYLE" = full ]; then say "  $*"; fi; }
+step() { say ""; say "$(T "Steg $1 av 5: $2" "Step $1 of 5: $3")"; }
+
+say ""
+say "$(T "Denne installasjonen har 5 steg:" "This installation has 5 steps:")"
+say "$(T "  1. Sjekke at maskinen din passer" "  1. Check that your machine is suitable")"
+say "$(T "  2. Sørge for at Docker er på plass" "  2. Make sure Docker is in place")"
+say "$(T "  3. Laste ned filene og lage innstillinger" "  3. Download the files and create the settings")"
+say "$(T "  4. Logge inn og laste ned panelet" "  4. Log in and download the panel")"
+say "$(T "  5. Starte panelet" "  5. Start the panel")"
+say ""
+say "$(T "Det tar vanligvis 5–10 minutter. Du trenger bare svare der det kommer et spørsmål. Stopper noe, kan du trygt kjøre samme kommando på nytt: den fortsetter der den slapp, og ingenting gjøres dobbelt." "It usually takes 5–10 minutes. You only need to answer where a question appears. If something stops, you can safely run the same command again: it picks up where it stopped, and nothing is done twice.")"
+
+step 1 "Sjekke maskinen" "Checking your machine"
+explain "$(T "Jeg sjekker at maskinen er ny nok og har riktig type prosessor. Dette endrer ingenting på maskinen." "I check that the machine is recent enough and has the right type of processor. This changes nothing on the machine.")"
+say "$(T "  Maskinen passer." "  The machine is suitable.")"
+
 # ---------------------------------------------------------------- Docker
+
+step 2 "Docker" "Docker"
+explain "$(T "Docker er et gratis program som kjører panelet i en egen, lukket boks (kalt en container) på maskinen din. Panelet trenger det, og det holder panelet adskilt fra resten av maskinen. Å installere Docker endrer ikke filene dine." "Docker is a free program that runs the panel in its own sealed box (called a container) on your machine. The panel needs it, and it keeps the panel separate from the rest of the machine. Installing Docker does not change your files.")"
 
 if ! have docker; then
   if [ "$OS" = "Darwin" ]; then
@@ -73,6 +110,7 @@ fi
 
 docker info >/dev/null 2>&1 || die "$(T "Docker svarer ikke. På Mac: start Docker Desktop. På Linux: sudo systemctl start docker." "Docker is not responding. On Mac: start Docker Desktop. On Linux: sudo systemctl start docker.")"
 docker compose version >/dev/null 2>&1 || die "$(T "«docker compose» mangler. Installer docker-compose-plugin (https://docs.docker.com/compose/install/) og prøv igjen." "\"docker compose\" is missing. Install docker-compose-plugin (https://docs.docker.com/compose/install/) and try again.")"
+say "$(T "  Docker virker." "  Docker is working.")"
 
 MEM_KB="$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)"
 MEM_GB=$(( MEM_KB / 1073741824 ))
@@ -101,6 +139,8 @@ free_port() {  # free_port <ønsket> <reserve>
 
 # ---------------------------------------------------------------- filer
 
+step 3 "Laste ned filene og lage innstillinger" "Downloading the files and creating the settings"
+explain "$(T "Jeg lager mappen $DIR og legger to filer der: «docker-compose.yml» (oppskriften som forteller Docker hvordan panelet skal startes) og «.env» (innstillingene dine, med tilfeldige passord som lages her på maskinen og ikke sendes noe sted). Avinstalleringsskriptet legges i samme mappe." "I create the folder $DIR and put two files in it: «docker-compose.yml» (the recipe that tells Docker how to start the panel) and «.env» (your settings, with random passwords made here on the machine and not sent anywhere). The uninstall script goes in the same folder.")"
 mkdir -p "$DIR"
 cd "$DIR"
 say "$(T "Mappe: $DIR" "Folder: $DIR")"
@@ -130,6 +170,7 @@ else
   # Valgfritt: Cloudflare Tunnel i stedet for åpne porter. Tokenet kan også gis som OUP_TUNNEL_TOKEN.
   TUNNEL_TOKEN="${OUP_TUNNEL_TOKEN:-}"
   if [ -z "$TUNNEL_TOKEN" ] && [ "${OUP_YES:-0}" != "1" ] && [ -r /dev/tty ]; then
+    explain "$(T "Cloudflare Tunnel er en gratis tjeneste fra Cloudflare som gir panelet en egen nettadresse med HTTPS uten at du må åpne porter i brannmuren. Du trenger det ikke for å prøve panelet: trykk bare Enter for å hoppe over. Du kan legge det inn senere." "Cloudflare Tunnel is a free service from Cloudflare that gives the panel its own web address with HTTPS without you opening ports in the firewall. You do not need it to try the panel: just press Enter to skip. You can add it later.")"
     say "$(T "Valgfritt: Cloudflare Tunnel (anbefalt) gir adresser og HTTPS uten at du åpner porter. Lag en tunnel i Cloudflare Zero Trust og lim inn tokenet her. Trykk Enter for å hoppe over." "Optional: Cloudflare Tunnel (recommended) gives you addresses and HTTPS without opening ports. Create a tunnel in Cloudflare Zero Trust and paste the token here. Press Enter to skip.")"
     printf '%s ' "$(T "Tunnel-token:" "Tunnel token:")" > /dev/tty
     stty -echo < /dev/tty 2>/dev/null || true
@@ -164,6 +205,8 @@ fi
 
 # ---------------------------------------------------------------- bilderegister
 
+step 4 "Logge inn og laste ned panelet" "Logging in and downloading the panel"
+explain "$(T "Panelet leveres som ferdige «bilder» (pakker) fra ITILITI-Labs sitt eget register. Du trenger en lisensnøkkel for å hente dem, og det finnes en gratis nøkkel. Nøkkelen sendes bare til ITILITI-Labs. Nedlastingen er på flere GB og kan ta noen minutter første gang, så ikke lukk vinduet." "The panel is delivered as ready-made «images» (packages) from ITILITI-Labs' own registry. You need a license key to fetch them, and a free key exists. The key is only sent to ITILITI-Labs. The download is several GB and can take a few minutes the first time, so do not close the window.")"
 REG="${OUP_REGISTRY:-$(sed -n 's/^OUP_REGISTRY=//p' .env | tail -1)}"; REG="${REG:-license.itilitilabs.com}"
 REG_HOST="${REG%%/*}"
 case "$REG_HOST" in
@@ -171,6 +214,7 @@ case "$REG_HOST" in
     if ! grep -qs "\"$REG_HOST\"" "$HOME/.docker/config.json"; then
       KEY="${OUP_LICENSE_KEY:-}"
       if [ -z "$KEY" ] && [ "${OUP_YES:-0}" != "1" ] && [ -r /dev/tty ]; then
+        explain "$(T "En lisensnøkkel ser slik ut: OUP-XXXX-XXXX-XXXX-XXXX. Lim den inn og trykk Enter. Du ser ikke tegnene mens du limer inn. Det er normalt og gjøres for sikkerhets skyld." "A license key looks like this: OUP-XXXX-XXXX-XXXX-XXXX. Paste it and press Enter. You will not see the characters while you paste. That is normal and done for security.")"
         say "$(T "Bildene hentes fra et privat register og krever en nøkkel. Har du ikke en, få en gratis her: https://$REG_HOST/gratis" "The images come from a private registry and need a key. If you do not have one, get a free key here: https://$REG_HOST/gratis")"
         printf '%s ' "$(T "Lisensnøkkel (OUP-...):" "License key (OUP-...):")" > /dev/tty
         stty -echo < /dev/tty 2>/dev/null || true
@@ -189,6 +233,9 @@ esac
 
 say "$(T "Laster ned bildene (første gang tar det noen minutter) ..." "Downloading the images (the first time takes a few minutes) ...")"
 docker compose pull
+
+step 5 "Starte panelet" "Starting the panel"
+explain "$(T "Nå starter jeg panelet og venter til det svarer. Det tar vanligvis under et minutt. Svarer det ikke innen to minutter, får du beskjed om hva du kan gjøre." "Now I start the panel and wait until it responds. It usually takes under a minute. If it does not respond within two minutes, you are told what you can do.")"
 docker compose up -d
 
 PANEL_PORT="$(sed -n 's/^PANEL_PORT=//p' .env | tail -1)"; PANEL_PORT="${PANEL_PORT:-8100}"
@@ -218,3 +265,11 @@ if grep -qs '^CLOUDFLARE_TUNNEL_TOKEN=.' .env; then
 fi
 say "$(T "Oppsettskode (trengs første gang): $CODE" "Setup code (needed the first time): $CODE")"
 say "$(T "Koden står også i $DIR/.env. Oppdatere senere: cd $DIR && docker compose pull && docker compose up -d" "The code is also in $DIR/.env. To update later: cd $DIR && docker compose pull && docker compose up -d")"
+
+if [ "$STYLE" = full ]; then
+  say ""
+  say "$(T "Slik gjør du nå:" "What to do now:")"
+  say "$(T "  1. Åpne adressen over i nettleseren på denne maskinen." "  1. Open the address above in the browser on this machine.")"
+  say "$(T "  2. Skriv inn oppsettskoden. Den brukes bare første gang, og sørger for at det er du som setter opp panelet." "  2. Enter the setup code. It is only used the first time, and makes sure it is you who sets up the panel.")"
+  say "$(T "  3. Følg veiviseren i panelet. Den guider deg videre." "  3. Follow the wizard in the panel. It guides you further.")"
+fi

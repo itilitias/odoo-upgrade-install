@@ -8,7 +8,8 @@
     irm https://raw.githubusercontent.com/itilitias/odoo-upgrade-install/main/install.ps1 | iex
 
   Kjør den på nytt for å oppdatere filene; .env og passordene dine beholdes.
-  Valg (miljøvariabler): OUP_DIR, OUP_VERSION, OUP_REGISTRY, OUP_BASE_URL, OUP_YES=1, OUP_DRY_RUN=1.
+  Valg (miljøvariabler): OUP_DIR, OUP_VERSION, OUP_REGISTRY, OUP_BASE_URL, OUP_YES=1, OUP_DRY_RUN=1,
+  OUP_STYLE=full|short (utfyllende forklaringer for nybegynnere, eller korte; ellers spørres du).
 #>
 $ErrorActionPreference = 'Stop'
 
@@ -33,7 +34,7 @@ function T($no, $en) { if ($Nb) { $no } else { $en } }
 
 function Say($t)  { Write-Host $t }
 function Warn($t) { Write-Host "$(T 'OBS' 'NOTE'): $t" -ForegroundColor Yellow }
-function Die($t)  { Write-Host "$(T 'FEIL' 'ERROR'): $t" -ForegroundColor Red; throw $t }
+function Die($t)  { Write-Host "$(T 'FEIL' 'ERROR'): $t" -ForegroundColor Red; Write-Host (T "Kom du ikke videre? Ta et skjermbilde av hele vinduet og send det til oss. Du kan trygt kjøre kommandoen på nytt." "Stuck? Take a screenshot of the whole window and send it to us. You can safely run the command again."); throw $t }
 function Confirm-Step($q) {
   if ($Yes) { return $true }
   $a = Read-Host "$q [$(T 'J' 'Y')/n]"
@@ -49,7 +50,42 @@ if (-not $IsLinux -and -not $IsMacOS) {
 }
 if (-not [Environment]::Is64BitOperatingSystem) { Die (T 'Trenger 64-bit Windows.' 'Needs 64-bit Windows.') }
 
+
+# Forklaringsnivå: full (utfyllende, standard) eller short (kort). OUP_STYLE=short|full velger uten å spørre.
+$Style = if ($env:OUP_STYLE -in @('short','full')) { $env:OUP_STYLE } else { '' }
+if (-not $Style) {
+  $Style = 'full'
+  if (-not $Yes) {
+    Say ''
+    Say (T "Hvor mye forklaring vil du ha underveis?" "How much explanation do you want along the way?")
+    Say (T "  1) Utfyllende: jeg forklarer hva hvert steg er og hvorfor (anbefalt hvis du er usikker)" "  1) Detailed: I explain what each step is and why (recommended if you are unsure)")
+    Say (T "  2) Kort: bare hva som skjer" "  2) Short: just what is happening")
+    $ans = Read-Host (T "Velg 1 eller 2 [1]" "Choose 1 or 2 [1]")
+    if ($ans -match '^\s*2') { $Style = 'short' }
+  }
+}
+$Full = ($Style -eq 'full')
+function Explain($t) { if ($Full) { Say ('  ' + $t) } }
+function Step($n, $no, $en) { Say ''; Say (T "Steg $n av 5: $no" "Step $n of 5: $en") }
+
+Say ''
+Say (T "Denne installasjonen har 5 steg:" "This installation has 5 steps:")
+Say (T "  1. Sjekke at maskinen din passer" "  1. Check that your machine is suitable")
+Say (T "  2. Sørge for at Docker er på plass" "  2. Make sure Docker is in place")
+Say (T "  3. Laste ned filene og lage innstillinger" "  3. Download the files and create the settings")
+Say (T "  4. Logge inn og laste ned panelet" "  4. Log in and download the panel")
+Say (T "  5. Starte panelet" "  5. Start the panel")
+Say ''
+Say (T "Det tar vanligvis 5–10 minutter. Du trenger bare svare der det kommer et spørsmål. Stopper noe, kan du trygt kjøre samme kommando på nytt: den fortsetter der den slapp, og ingenting gjøres dobbelt." "It usually takes 5–10 minutes. You only need to answer where a question appears. If something stops, you can safely run the same command again: it picks up where it stopped, and nothing is done twice.")
+
+Step 1 'Sjekke maskinen' 'Checking your machine'
+Explain (T "Jeg sjekker at maskinen er ny nok og har riktig type prosessor. Dette endrer ingenting på maskinen." "I check that the machine is recent enough and has the right type of processor. This changes nothing on the machine.")
+Say (T "  Maskinen passer." "  The machine is suitable.")
+
 # ---------------------------------------------------------------- Docker
+
+Step 2 'Docker' 'Docker'
+Explain (T "Docker er et gratis program som kjører panelet i en egen, lukket boks (kalt en container) på maskinen din. Panelet trenger det, og det holder panelet adskilt fra resten av maskinen. Å installere Docker endrer ikke filene dine." "Docker is a free program that runs the panel in its own sealed box (called a container) on your machine. The panel needs it, and it keeps the panel separate from the rest of the machine. Installing Docker does not change your files.")
 
 function Test-Admin {
   ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -139,6 +175,7 @@ try { $mem = & docker info --format '{{.MemTotal}}' 2>$null } catch { } finally 
 if ($mem -and ([double]$mem / 1GB) -lt 3) {
   Warn ((T 'Docker har bare ca. {0:N1} GB minne. Anbefalt er minst 4 GB. Endre under Docker Desktop > Settings > Resources, eller i .wslconfig.' 'Docker has only about {0:N1} GB of memory. At least 4 GB is recommended. Change it under Docker Desktop > Settings > Resources, or in .wslconfig.') -f ([double]$mem / 1GB))
 }
+Say (T "  Docker virker." "  Docker is working.")
 Warn (T 'Windows kjører containerne i en virtuell maskin (WSL2): tregere enn Linux. Bruk Linux til daglig drift.' 'Windows runs the containers in a virtual machine (WSL2): slower than Linux. Use Linux for daily operation.')
 
 # ---------------------------------------------------------------- porter
@@ -153,6 +190,8 @@ function Free-Port([int]$want, [int]$fallback) {
 
 # ---------------------------------------------------------------- filer
 
+Step 3 'Laste ned filene og lage innstillinger' 'Downloading the files and creating the settings'
+Explain (T "Jeg lager mappen $Dir og legger to filer der: «docker-compose.yml» (oppskriften som forteller Docker hvordan panelet skal startes) og «.env» (innstillingene dine, med tilfeldige passord som lages her på maskinen og ikke sendes noe sted). Avinstalleringsskriptet legges i samme mappe." "I create the folder $Dir and put two files in it: «docker-compose.yml» (the recipe that tells Docker how to start the panel) and «.env» (your settings, with random passwords made here on the machine and not sent anywhere). The uninstall script goes in the same folder.")
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 Set-Location $Dir
 Say (T "Mappe: $Dir" "Folder: $Dir")
@@ -188,6 +227,7 @@ if (Test-Path .env) {
   }
   $tunnel = $env:OUP_TUNNEL_TOKEN
   if (-not $tunnel -and -not $Yes) {
+    Explain (T "Cloudflare Tunnel er en gratis tjeneste fra Cloudflare som gir panelet en egen nettadresse med HTTPS uten at du må åpne porter i brannmuren. Du trenger det ikke for å prøve panelet: trykk bare Enter for å hoppe over. Du kan legge det inn senere." "Cloudflare Tunnel is a free service from Cloudflare that gives the panel its own web address with HTTPS without you opening ports in the firewall. You do not need it to try the panel: just press Enter to skip. You can add it later.")
     Say (T 'Valgfritt: Cloudflare Tunnel (anbefalt) gir adresser og HTTPS uten at du åpner porter. Lag en tunnel i Cloudflare Zero Trust og lim inn tokenet her. Trykk Enter for å hoppe over.' 'Optional: Cloudflare Tunnel (recommended) gives you addresses and HTTPS without opening ports. Create a tunnel in Cloudflare Zero Trust and paste the token here. Press Enter to skip.')
     $tunnel = Read-Host (T 'Tunnel-token' 'Tunnel token')
   }
@@ -208,6 +248,8 @@ if ($DryRun) { Say (T "Prøvekjøring: filene er laget i $Dir, men ingenting er 
 
 # ---------------------------------------------------------------- bilderegister
 
+Step 4 'Logge inn og laste ned panelet' 'Logging in and downloading the panel'
+Explain (T "Panelet leveres som ferdige «bilder» (pakker) fra ITILITI-Labs sitt eget register. Du trenger en lisensnøkkel for å hente dem, og det finnes en gratis nøkkel. Nøkkelen sendes bare til ITILITI-Labs. Nedlastingen er på flere GB og kan ta noen minutter første gang, så ikke lukk vinduet." "The panel is delivered as ready-made «images» (packages) from ITILITI-Labs' own registry. You need a license key to fetch them, and a free key exists. The key is only sent to ITILITI-Labs. The download is several GB and can take a few minutes the first time, so do not close the window.")
 $Reg = if ($env:OUP_REGISTRY) { $env:OUP_REGISTRY } else { 'license.itilitilabs.com' }
 $RegHost = ($Reg -split '/')[0]
 if ($RegHost -in @('license.itilitilabs.com', 'license.labcore.no')) {
@@ -216,6 +258,7 @@ if ($RegHost -in @('license.itilitilabs.com', 'license.labcore.no')) {
   if (-not $loggedIn) {
     $Key = $env:OUP_LICENSE_KEY
     if (-not $Key -and -not $Yes) {
+      Explain (T "En lisensnøkkel ser slik ut: OUP-XXXX-XXXX-XXXX-XXXX. Lim den inn (høyreklikk i vinduet) og trykk Enter." "A license key looks like this: OUP-XXXX-XXXX-XXXX-XXXX. Paste it (right-click in the window) and press Enter.")
       Say (T "Bildene hentes fra et privat register og krever en nøkkel. Har du ikke en, få en gratis her: https://$RegHost/gratis" "The images come from a private registry and need a key. If you do not have one, get a free key here: https://$RegHost/gratis")
       $Key = Read-Host (T 'Lisensnøkkel (OUP-...)' 'License key (OUP-...)')
     }
@@ -232,6 +275,8 @@ if ($RegHost -in @('license.itilitilabs.com', 'license.labcore.no')) {
 Say (T 'Laster ned bildene (første gang tar det noen minutter) ...' 'Downloading the images (the first time takes a few minutes) ...')
 & docker compose pull
 if ($LASTEXITCODE -ne 0) { Die (T 'Kunne ikke laste ned bildene.' 'Could not download the images.') }
+Step 5 'Starte panelet' 'Starting the panel'
+Explain (T "Nå starter jeg panelet og venter til det svarer. Det tar vanligvis under et minutt. Svarer det ikke innen to minutter, får du beskjed om hva du kan gjøre." "Now I start the panel and wait until it responds. It usually takes under a minute. If it does not respond within two minutes, you are told what you can do.")
 & docker compose up -d
 if ($LASTEXITCODE -ne 0) { Die (T 'Kunne ikke starte tjenestene. Se: docker compose logs' 'Could not start the services. See: docker compose logs') }
 
@@ -261,3 +306,10 @@ Say (T "Koden står også i $Dir\.env. Oppdatere senere: cd $Dir ; docker compos
 
 Say ''
 Say (T "Avinstallere senere: cd $Dir ; powershell -ExecutionPolicy Bypass -File .\uninstall.ps1  (legg til -Purge for å slette alle data også). Uten -ExecutionPolicy Bypass blokkerer Windows ofte skriptet." "To uninstall later: cd $Dir ; powershell -ExecutionPolicy Bypass -File .\uninstall.ps1  (add -Purge to delete all data too). Without -ExecutionPolicy Bypass Windows often blocks the script.")
+if ($Full) {
+  Say ''
+  Say (T "Slik gjør du nå:" "What to do now:")
+  Say (T "  1. Åpne adressen over i nettleseren på denne maskinen." "  1. Open the address above in the browser on this machine.")
+  Say (T "  2. Skriv inn oppsettskoden. Den brukes bare første gang, og sørger for at det er du som setter opp panelet." "  2. Enter the setup code. It is only used the first time, and makes sure it is you who sets up the panel.")
+  Say (T "  3. Følg veiviseren i panelet. Den guider deg videre." "  3. Follow the wizard in the panel. It guides you further.")
+}

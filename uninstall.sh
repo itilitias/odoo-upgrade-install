@@ -8,6 +8,7 @@
 #   sudo sh uninstall.sh --purge
 #   curl -fsSL https://raw.githubusercontent.com/itilitias/odoo-upgrade-install/main/uninstall.sh | sudo sh -s -- --purge
 #
+# OUP_STYLE=full|short velger utfyllende eller korte forklaringer (ellers spørres du).
 # Valg (miljøvariabler): OUP_DIR (mappen panelet ligger i), OUP_YES=1 (ikke spør; --purge krever likevel at du skriver SLETT),
 #   OUP_CONFIRM=SLETT (bekreftelse for --purge uten terminal), OUP_LANG=nb eller en (språk på meldingene).
 
@@ -17,7 +18,7 @@ OS="$(uname -s)"
 case "${OUP_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in nb*|nn*|no*) L=nb ;; *) L=en ;; esac
 T() { if [ "$L" = nb ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 say()  { printf '%s\n' "$*"; }
-die()  { printf '%s %s\n' "$(T FEIL ERROR):" "$*" >&2; exit 1; }
+die()  { printf '%s %s\n' "$(T FEIL ERROR):" "$*" >&2; printf '%s\n' "$(T "Kom du ikke videre? Ta et skjermbilde av hele vinduet og send det til oss. Ingenting er slettet med mindre skriptet sa at det var ferdig." "Stuck? Take a screenshot of the whole window and send it to us. Nothing is deleted unless the script said it was done.")" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 PURGE=0
@@ -45,6 +46,31 @@ esac
 case "$DIR" in
   /|/bin|/boot|/dev|/etc|/home|/lib|/opt|/root|/sbin|/usr|/var|"$HOME"|/Users|/Users/*/) die "$(T "Nektet: $DIR er ikke en panelmappe." "Refused: $DIR is not a panel folder.")" ;;
 esac
+STYLE="${OUP_STYLE:-}"
+case "$STYLE" in short|full) ;; *) STYLE="" ;; esac
+if [ -z "$STYLE" ]; then
+  STYLE=full
+  if [ "${OUP_YES:-0}" != "1" ] && [ -r /dev/tty ]; then
+    say ""
+    say "$(T "Hvor mye forklaring vil du ha underveis?" "How much explanation do you want along the way?")"
+    say "$(T "  1) Utfyllende: jeg forklarer hva hvert steg er og hvorfor (anbefalt hvis du er usikker)" "  1) Detailed: I explain what each step is and why (recommended if you are unsure)")"
+    say "$(T "  2) Kort: bare hva som skjer" "  2) Short: just what is happening")"
+    printf '%s ' "$(T "Velg 1 eller 2 [1]" "Choose 1 or 2 [1]")" > /dev/tty
+    read -r ans < /dev/tty || ans=""
+    case "$ans" in 2*) STYLE=short ;; esac
+  fi
+fi
+explain() { if [ "$STYLE" = full ]; then say "  $*"; fi; }
+step() { say ""; say "$(T "Steg $1 av 3: $2" "Step $1 of 3: $3")"; }
+
+say ""
+say "$(T "Denne avinstallasjonen har 3 steg:" "This uninstall has 3 steps:")"
+say "$(T "  1. Se hva som finnes" "  1. See what is there")"
+say "$(T "  2. Bekrefte hva som fjernes" "  2. Confirm what will be removed")"
+say "$(T "  3. Frigjøre lisensnøkkelen og fjerne panelet" "  3. Release the license key and remove the panel")"
+say ""
+say "$(T "Du blir spurt før noe fjernes. Standard fjerner programmene, men beholder dataene dine." "You are asked before anything is removed. By default the programs are removed, but your data is kept.")"
+
 have docker || die "$(T "Docker finnes ikke på denne maskinen, så det er ingenting å fjerne her." "Docker is not installed on this machine, so there is nothing to remove here.")"
 docker info >/dev/null 2>&1 || die "$(T "Docker svarer ikke. Start Docker og prøv igjen." "Docker is not responding. Start Docker and try again.")"
 
@@ -85,6 +111,8 @@ compose() { docker compose --project-directory "$DIR" -p odoo-upgrade "$@"; }
 if [ -f "$DIR/docker-compose.yml" ]; then HAVE_COMPOSE=1; fi
 
 # ---------------------------------------------------------------- hva finnes
+step 1 "Se hva som finnes" "See what is there"
+explain "$(T "Jeg ser bare på det som hører til panelet: containere (programmene som kjører), bilder (nedlastede pakker) og volumer (der dataene dine ligger). Andre programmer i Docker røres ikke." "I only look at what belongs to the panel: containers (the programs that run), images (downloaded packages) and volumes (where your data lives). Other programs in Docker are not touched.")"
 
 # Bare det som tilhører panelet: compose-prosjektet «odoo-upgrade» og alt panelet har merket med oup.instance
 PROJ_CONTS="$(docker ps -a --filter label=com.docker.compose.project=odoo-upgrade --format '{{.Names}}')"
@@ -102,6 +130,8 @@ if [ "$N_PC" = 0 ] && [ "$N_IC" = 0 ] && [ "$N_IV" = 0 ] && [ "$N_PV" = 0 ] && [
   exit 0
 fi
 
+step 2 "Bekrefte hva som fjernes" "Confirm what will be removed"
+explain "$(T "Her ser du hva som blir fjernet, og du må bekrefte. Standard beholder dataene dine (databaser, backuper, sertifikater), så du kan installere på nytt og fortsette der du slapp. --purge sletter også dataene, og det kan ikke angres." "Here you see what will be removed, and you must confirm. By default your data is kept (databases, backups, certificates), so you can reinstall and continue where you left off. --purge also deletes the data, and that cannot be undone.")"
 say "$(T "Dette fjernes:" "This will be removed:")"
 say "  - $(T "$N_PC containere fra panelpakken (panel, database, Caddy, workere, tunnel)" "$N_PC containers from the panel package (panel, database, Caddy, workers, tunnel)")"
 say "  - $(T "$N_IC instans-containere som panelet har laget" "$N_IC instance containers created by the panel")"
@@ -126,6 +156,8 @@ else
 fi
 
 # ---------------------------------------------------------------- lisensnøkkelen
+step 3 "Frigjøre lisensnøkkelen og fjerne panelet" "Releasing the license key and removing the panel"
+explain "$(T "Hvis panelet kjører, kan jeg først frigjøre lisensnøkkelen din, slik at du kan bruke den på en annen maskin. Deretter stopper og fjerner jeg panelet." "If the panel is running, I can first release your license key, so you can use it on another machine. Then I stop and remove the panel.")"
 if [ -n "$PROJ_CONTS" ]; then
   say ""
   if ask_yes "$(T "Frigjøre lisensnøkkelen først? Da kan du aktivere den på en annen maskin (anbefalt)." "Release the license key first? Then you can activate it on another machine (recommended).")"; then

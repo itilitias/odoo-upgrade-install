@@ -32,6 +32,8 @@ The script creates a folder (`/opt/odoo-upgrade` on Linux, `odoo-upgrade` in you
 
 Run the same command again to update the installation files. `.env` and the passwords are kept.
 
+The installer works in numbered steps ("Step 2 of 5"). At the start it asks how much explanation you want: **detailed** (explains each step and the words used, for beginners) or **short**. Set `OUP_STYLE=full` or `OUP_STYLE=short` to choose without being asked. The uninstall script has the same choice.
+
 > The installer messages are currently in Norwegian. The panel itself is being translated.
 
 ### Requirements
@@ -123,6 +125,8 @@ Bildene hentes fra et privat register. Skriptet spør om en **lisensnøkkel** (`
 Skriptet lager en mappe (`/opt/odoo-upgrade` på Linux, `odoo-upgrade` i hjemmemappen ellers), genererer tilfeldige passord i `.env`, laster ned bildene og starter alt. Til slutt skriver det ut adressen til panelet og en **oppsettskode**. Åpne adressen, skriv inn koden, og følg oppsettveiviseren.
 
 Kjør samme kommando på nytt for å oppdatere installasjonsfilene. `.env` og passordene beholdes.
+
+Installasjonen går i nummererte steg («Steg 2 av 5»). Først spør den hvor mye forklaring du vil ha: **utfyllende** (forklarer hvert steg og ordene som brukes, for nybegynnere) eller **kort**. Sett `OUP_STYLE=full` eller `OUP_STYLE=short` for å velge uten å bli spurt. Avinstalleringsskriptet har samme valg.
 
 ### Krav
 
