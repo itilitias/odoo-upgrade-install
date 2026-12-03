@@ -55,11 +55,18 @@ function Test-Admin {
   ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-function Show-ContinueSteps($restartFirst) {
+function Show-ContinueSteps($restartFirst, $dockerInstalled = $true) {
   $n = 1
   if ($restartFirst) {
     Say (T "  $n. Start maskinen på nytt." "  $n. Restart the machine.")
     $n++
+  }
+  if (-not $dockerInstalled) {
+    # Docker Desktop er ikke installert ennå, så det er ingenting å starte. Skriptet tilbyr å installere det neste gang.
+    Say (T "  $n. Åpne PowerShell (som vanlig, ikke som administrator) og kjør denne kommandoen på nytt. Da tilbyr installasjonen å installere Docker Desktop for deg:" "  $n. Open PowerShell (normally, not as administrator) and run this command again. The installation will then offer to install Docker Desktop for you:")
+    Say ''
+    Say '     irm https://raw.githubusercontent.com/itilitias/odoo-upgrade-install/main/install.ps1 | iex'
+    return
   }
   Say (T "  $n. Start Docker Desktop fra Start-menyen. Godta vilkårene hvis det spør." "  $n. Start Docker Desktop from the Start menu. Accept the terms if it asks.")
   Say (T '     Du trenger ingen konto hos Docker: velg å hoppe over innlogging.' '     You do not need a Docker account: choose to skip the sign-in.')
@@ -99,7 +106,7 @@ function Ensure-Wsl {
   Say ''
   Say (T 'WSL2 er slått på, men installasjonen er IKKE ferdig ennå. Slik fortsetter du:' 'WSL2 is turned on, but the installation is NOT finished yet. To continue:')
   Say ''
-  Show-ContinueSteps $true
+  Show-ContinueSteps $true ([bool](Get-Command docker -ErrorAction SilentlyContinue))
   return $true
 }
 
