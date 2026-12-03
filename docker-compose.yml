@@ -69,7 +69,9 @@ services:
       retries: 10
 
   panel:
-    image: ${OUP_REGISTRY:-license.itilitilabs.com}/oup-panel:${OUP_VERSION:-latest}
+    # Standard er «rc»: en flytende tagg som alltid peker på nyeste versjon. «latest» settes bare for stabile
+    # versjoner uten bindestrek (v1.0.0), og vi har bare rc-versjoner så langt. Bytt til «latest» når den første stabile kommer.
+    image: ${OUP_REGISTRY:-license.itilitilabs.com}/oup-panel:${OUP_VERSION:-rc}
     restart: unless-stopped
     # Panelet har Docker-socketen, så alt det ikke trenger skrus av: ingen nye rettigheter via suid-filer, og bare de
     # Linux-rettighetene filarbeid i /data krever.
@@ -175,7 +177,7 @@ services:
 
   worker-18:
     <<: *worker
-    image: ${OUP_REGISTRY:-license.itilitilabs.com}/oup-worker-18:${OUP_VERSION:-latest}
+    image: ${OUP_REGISTRY:-license.itilitilabs.com}/oup-worker-18:${OUP_VERSION:-rc}
     environment:
       <<: *worker-env
       WORKER_VERSION: "18"
@@ -184,7 +186,7 @@ services:
 
   worker-19:
     <<: *worker
-    image: ${OUP_REGISTRY:-license.itilitilabs.com}/oup-worker-19:${OUP_VERSION:-latest}
+    image: ${OUP_REGISTRY:-license.itilitilabs.com}/oup-worker-19:${OUP_VERSION:-rc}
     environment:
       <<: *worker-env
       WORKER_VERSION: "19"
@@ -193,7 +195,7 @@ services:
 
   worker-20:
     <<: *worker
-    image: ${OUP_REGISTRY:-license.itilitilabs.com}/oup-worker-20:${OUP_VERSION:-latest}
+    image: ${OUP_REGISTRY:-license.itilitilabs.com}/oup-worker-20:${OUP_VERSION:-rc}
     environment:
       <<: *worker-env
       WORKER_VERSION: "20"
