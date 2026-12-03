@@ -205,6 +205,7 @@ function Get-RepoFile($name) {
 Get-RepoFile 'docker-compose.yml'
 Get-RepoFile 'uninstall.ps1'  # ligger i mappen, så den kan kjøres derfra
 if (-not (Test-Path .env.example)) { Get-RepoFile '.env.example' }
+if (-not (Test-Path .env.example.en)) { Get-RepoFile '.env.example.en' }
 
 function New-Secret([int]$len) {
   $bytes = New-Object byte[] 48
@@ -219,7 +220,9 @@ if (Test-Path .env) {
   $http  = Free-Port 80 8080
   $https = Free-Port 443 8443
   $panel = Free-Port 8100 8101
-  $lines = foreach ($l in (Get-Content .env.example)) {
+  # Malen følger språket (norsk eller engelsk). -Encoding UTF8: Windows PowerShell 5.1 leser ellers filer uten BOM som ANSI, og æøå blir ødelagt i .env
+  $tpl = if ($Nb) { '.env.example' } else { '.env.example.en' }
+  $lines = foreach ($l in (Get-Content $tpl -Encoding UTF8)) {
     if     ($l -like 'POSTGRES_PASSWORD=*') { 'POSTGRES_PASSWORD=' + (New-Secret 40) }
     elseif ($l -like 'SECRET_KEY=*')        { 'SECRET_KEY=' + (New-Secret 64) }
     elseif ($l -like 'SETUP_CODE=*')        { 'SETUP_CODE=' + (New-Secret 16) }

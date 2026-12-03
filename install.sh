@@ -157,13 +157,15 @@ fetch() {  # fetch <navn>
 fetch docker-compose.yml
 fetch uninstall.sh  # ligger i mappen, så den kan kjøres derfra
 [ -f .env.example ] || fetch .env.example
+[ -f .env.example.en ] || fetch .env.example.en
 
 rand() { head -c 48 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-"$1"; }
 
 if [ -f .env ]; then
   say "$(T "Fant .env fra før: passordene beholdes." "Found an existing .env: the passwords are kept.")"
 else
-  cp .env.example .env
+  if [ "$L" = nb ]; then TPL=.env.example; else TPL=.env.example.en; fi  # malen følger språket
+  cp "$TPL" .env
   HTTP_PORT="$(free_port 80 8080)"
   HTTPS_PORT="$(free_port 443 8443)"
   PANEL_PORT="$(free_port 8100 8101)"
@@ -181,7 +183,7 @@ else
   {
     sed -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(rand 40)|" \
         -e "s|^SECRET_KEY=.*|SECRET_KEY=$(rand 64)|" \
-        -e "s|^SETUP_CODE=.*|SETUP_CODE=$(rand 16)|" .env.example
+        -e "s|^SETUP_CODE=.*|SETUP_CODE=$(rand 16)|" "$TPL"
     [ "$HTTP_PORT" = 80 ] || echo "HTTP_PORT=$HTTP_PORT"
     [ "$HTTPS_PORT" = 443 ] || echo "HTTPS_PORT=$HTTPS_PORT"
     [ "$PANEL_PORT" = 8100 ] || echo "PANEL_PORT=$PANEL_PORT"
