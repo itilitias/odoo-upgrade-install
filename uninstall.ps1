@@ -9,10 +9,16 @@
     .\uninstall.ps1
     .\uninstall.ps1 -Purge
 
+  Sier Windows «running scripts is disabled on this system», kjør i stedet:
+    powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 [-Purge]
+  Uten lokal fil: irm https://raw.githubusercontent.com/itilitias/odoo-upgrade-install/main/uninstall.ps1 | iex
+  (da slettes alt bare hvis du først setter `$env:OUP_PURGE='1'`).
+
   Valg (miljøvariabler): OUP_DIR (mappen panelet ligger i), OUP_YES=1 (ikke spør; -Purge krever likevel at du skriver SLETT),
-  OUP_CONFIRM=SLETT (bekreftelse for -Purge uten terminal), OUP_LANG=nb eller en (språk på meldingene).
+  OUP_CONFIRM=SLETT (bekreftelse for -Purge uten terminal), OUP_LANG=nb eller en (språk på meldingene), OUP_PURGE=1 (samme som -Purge når skriptet kjøres med irm | iex).
 #>
 param([switch]$Purge)
+if ($env:OUP_PURGE -eq '1') { $Purge = [switch]$true }
 $ErrorActionPreference = 'Stop'
 
 # Windows PowerShell 5.1 gjør stderr fra .exe-filer til en avsluttende feil når $ErrorActionPreference er 'Stop'.

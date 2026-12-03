@@ -75,7 +75,9 @@ By default the uninstall script stops and removes the containers and images but 
 The installer puts the uninstall script in the install folder, so run it from there.
 
 * Linux and Mac: `sudo sh uninstall.sh` (or `sudo sh uninstall.sh --purge`)
-* Windows (PowerShell): `.\uninstall.ps1` (or `.\uninstall.ps1 -Purge`)
+* Windows (PowerShell): `powershell -ExecutionPolicy Bypass -File .\uninstall.ps1` (or add `-Purge` at the end)
+
+On Windows, plain `.\uninstall.ps1` often fails with "running scripts is disabled on this system". That is Windows blocking local scripts, not a fault in the script. The command above turns the block off for that one run only and changes no settings. Without a local file you can also run `irm https://raw.githubusercontent.com/itilitias/odoo-upgrade-install/main/uninstall.ps1 | iex` (keeps your data); to delete everything that way, run `$env:OUP_PURGE='1'` first.
 
 Before removing anything, the script offers (recommended, Enter means yes) to release the license key, so you can activate it on another machine. This needs the panel to be running. If it is not, use "Use the key here" in the new panel.
 
@@ -163,7 +165,9 @@ Som standard stopper og fjerner avinstalleringsskriptet containerne og bildene, 
 Installasjonen legger avinstalleringsskriptet i installasjonsmappen, så kjør det derfra.
 
 * Linux og Mac: `sudo sh uninstall.sh` (eller `sudo sh uninstall.sh --purge`)
-* Windows (PowerShell): `.\uninstall.ps1` (eller `.\uninstall.ps1 -Purge`)
+* Windows (PowerShell): `powershell -ExecutionPolicy Bypass -File .\uninstall.ps1` (eller legg til `-Purge` på slutten)
+
+På Windows feiler ofte bare `.\uninstall.ps1` med «running scripts is disabled on this system». Det er Windows som blokkerer lokale skript, ikke en feil i skriptet. Kommandoen over slår sperren av bare for den ene kjøringen og endrer ingen innstillinger. Uten lokal fil kan du også kjøre `irm https://raw.githubusercontent.com/itilitias/odoo-upgrade-install/main/uninstall.ps1 | iex` (beholder dataene dine); for å slette alt på den måten, kjør `$env:OUP_PURGE='1'` først.
 
 Før noe fjernes, tilbyr skriptet (anbefalt, Enter betyr ja) å frigjøre lisensnøkkelen, så du kan aktivere den på en annen maskin. Det krever at panelet kjører. Gjør det ikke det, bruk «Bruk nøkkelen her» i det nye panelet.
 
