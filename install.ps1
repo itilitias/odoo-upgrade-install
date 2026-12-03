@@ -258,3 +258,6 @@ if (Select-String -Path .env -Pattern '^CLOUDFLARE_TUNNEL_TOKEN=.' -Quiet) {
 }
 Say (T "Oppsettskode (trengs første gang): $code" "Setup code (needed the first time): $code")
 Say (T "Koden står også i $Dir\.env. Oppdatere senere: cd $Dir ; docker compose pull ; docker compose up -d" "The code is also in $Dir\.env. To update later: cd $Dir ; docker compose pull ; docker compose up -d")
+
+Say ''
+Say (T "Avinstallere senere: cd $Dir ; powershell -ExecutionPolicy Bypass -File .\uninstall.ps1  (legg til -Purge for å slette alle data også). Uten -ExecutionPolicy Bypass blokkerer Windows ofte skriptet." "To uninstall later: cd $Dir ; powershell -ExecutionPolicy Bypass -File .\uninstall.ps1  (add -Purge to delete all data too). Without -ExecutionPolicy Bypass Windows often blocks the script.")
