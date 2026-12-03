@@ -15,6 +15,12 @@
 param([switch]$Purge)
 $ErrorActionPreference = 'Stop'
 
+# Windows PowerShell 5.1 gjør stderr fra .exe-filer til en avsluttende feil når $ErrorActionPreference er 'Stop'.
+function Test-Native([string]$Exe, [string[]]$Arguments) {
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { & $Exe @Arguments *> $null; return ($LASTEXITCODE -eq 0) } catch { return $false } finally { $ErrorActionPreference = $old }
+}
+
 $Dir = if ($env:OUP_DIR) { $env:OUP_DIR } else { Join-Path $env:USERPROFILE 'odoo-upgrade' }
 $Yes = $env:OUP_YES -eq '1'
 $Lang = if ($env:OUP_LANG) { $env:OUP_LANG } else { (Get-UICulture).Name }
@@ -25,8 +31,7 @@ function Die($t) { Write-Host "$(T 'FEIL' 'ERROR'): $t" -ForegroundColor Red; th
 function Lines($cmdOutput) { @($cmdOutput | Where-Object { $_ -and "$_".Trim() }) }
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Die (T 'Docker finnes ikke på denne maskinen, så det er ingenting å fjerne her.' 'Docker is not installed on this machine, so there is nothing to remove here.') }
-docker info *> $null
-if ($LASTEXITCODE -ne 0) { Die (T 'Docker svarer ikke. Start Docker Desktop og prøv igjen.' 'Docker is not responding. Start Docker Desktop and try again.') }
+if (-not (Test-Native 'docker' @('info'))) { Die (T 'Docker svarer ikke. Start Docker Desktop og prøv igjen.' 'Docker is not responding. Start Docker Desktop and try again.') }
 
 # ---------------------------------------------------------------- hva finnes
 # Bare det som tilhører panelet: compose-prosjektet «odoo-upgrade» og alt panelet har merket med oup.instance
@@ -72,13 +77,15 @@ function Ask-Yes($q) {
 }
 function Release-License {
   # Bruker panelets egen funksjon, så det virker uansett hvor nøkkelen er lagret
-  $panelId = & docker ps --filter 'label=com.docker.compose.project=odoo-upgrade' --filter 'label=com.docker.compose.service=panel' -q 2>$null | Select-Object -First 1
+  $oldEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { $panelId = & docker ps --filter 'label=com.docker.compose.project=odoo-upgrade' --filter 'label=com.docker.compose.service=panel' -q 2>$null | Select-Object -First 1 } catch { $panelId = $null } finally { $ErrorActionPreference = $oldEap }
   if (-not $panelId) {
     Say ('  ' + (T 'Panelet kjører ikke, så nøkkelen ble ikke frigjort. Bruk «Bruk nøkkelen her» i det nye panelet.' 'The panel is not running, so the key was not released. Use "Use the key here" in the new panel.'))
     return
   }
   $code = "from app import license as l; print(l.release() or 'OK')"
-  $out = (& docker exec $panelId python -c $code 2>&1 | Select-Object -Last 1)
+  $oldEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { $out = (& docker exec $panelId python -c $code 2>&1 | Select-Object -Last 1) } catch { $out = "$_" } finally { $ErrorActionPreference = $oldEap }
   if ($out -eq 'OK') { Say ('  ' + (T 'Lisensnøkkelen er frigjort.' 'The license key has been released.')) }
   elseif ("$out" -like 'Ingen nøkkel*') { Say ('  ' + (T 'Det var ikke lagt inn noen lisensnøkkel.' 'No license key had been entered.')) }
   else { Say ('  ' + (T "Kunne ikke frigjøre nøkkelen ($out). Bruk «Bruk nøkkelen her» i det nye panelet." "Could not release the key ($out). Use `"Use the key here`" in the new panel.")) }

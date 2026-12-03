@@ -12,6 +12,14 @@
 #>
 $ErrorActionPreference = 'Stop'
 
+# Kjør en ekstern kommando stille og gi true/false. Windows PowerShell 5.1 gjør stderr fra .exe-filer til en
+# avsluttende feil når $ErrorActionPreference er 'Stop' (f.eks. «wsl --status» når WSL mangler), så vi
+# slår det av bare her.
+function Test-Native([string]$Exe, [string[]]$Arguments) {
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { & $Exe @Arguments *> $null; return ($LASTEXITCODE -eq 0) } catch { return $false } finally { $ErrorActionPreference = $old }
+}
+
 $BaseUrl = if ($env:OUP_BASE_URL) { $env:OUP_BASE_URL } else { 'https://raw.githubusercontent.com/itilitias/odoo-upgrade-install/main' }
 if ($BaseUrl -notmatch '^https://' -and -not (Test-Path -LiteralPath $BaseUrl -PathType Container)) { throw 'ERROR/FEIL: OUP_BASE_URL must start with https:// (or be a local folder).' }
 $Dir     = if ($env:OUP_DIR) { $env:OUP_DIR } else { Join-Path $env:USERPROFILE 'odoo-upgrade' }
@@ -67,7 +75,7 @@ function Show-ContinueSteps($restartFirst) {
 # Docker Desktop kjører containerne i WSL2 (Windows' innebygde virtuelle Linux). Gir true hvis skriptet må stoppe her.
 function Ensure-Wsl {
   $has = $false
-  if (Get-Command wsl.exe -ErrorAction SilentlyContinue) { & wsl.exe --status *> $null; $has = ($LASTEXITCODE -eq 0) }
+  if (Get-Command wsl.exe -ErrorAction SilentlyContinue) { $has = Test-Native 'wsl.exe' @('--status') }
   if ($has) { return $false }
   Say ''
   Say (T 'WSL2 er ikke slått på på denne maskinen.' 'WSL2 is not turned on on this machine.')
@@ -96,7 +104,7 @@ function Ensure-Wsl {
 }
 
 $dockerOk = $false
-if (Get-Command docker -ErrorAction SilentlyContinue) { & docker info *> $null; $dockerOk = ($LASTEXITCODE -eq 0) }
+if (Get-Command docker -ErrorAction SilentlyContinue) { $dockerOk = Test-Native 'docker' @('info') }
 if (-not $dockerOk) { if (Ensure-Wsl) { return } }
 
 $dockerCmd = Get-Command docker -ErrorAction SilentlyContinue
@@ -115,12 +123,12 @@ if (-not $dockerCmd) {
   Die (T 'Installer Docker Desktop fra https://www.docker.com/products/docker-desktop/ , start det, og kjør denne kommandoen på nytt.' 'Install Docker Desktop from https://www.docker.com/products/docker-desktop/ , start it, and run this command again.')
 }
 
-& docker info *> $null
-if ($LASTEXITCODE -ne 0) { Die (T 'Docker svarer ikke. Start Docker Desktop (Start-menyen), vent til det sier at Docker kjører, og prøv igjen. Du trenger ingen konto hos Docker: hopp over innlogging. Sier Docker Desktop at WSL2 mangler, åpne PowerShell som administrator, kjør «wsl --install --no-distribution», og start maskinen på nytt.' 'Docker is not responding. Start Docker Desktop (Start menu), wait until it says Docker is running, and try again. You do not need a Docker account: skip the sign-in. If Docker Desktop says WSL2 is missing, open PowerShell as administrator, run "wsl --install --no-distribution", and restart the machine.') }
-& docker compose version *> $null
-if ($LASTEXITCODE -ne 0) { Die (T '«docker compose» mangler. Oppdater Docker Desktop.' '"docker compose" is missing. Update Docker Desktop.') }
+if (-not (Test-Native 'docker' @('info'))) { Die (T 'Docker svarer ikke. Start Docker Desktop (Start-menyen), vent til det sier at Docker kjører, og prøv igjen. Du trenger ingen konto hos Docker: hopp over innlogging. Sier Docker Desktop at WSL2 mangler, åpne PowerShell som administrator, kjør «wsl --install --no-distribution», og start maskinen på nytt.' 'Docker is not responding. Start Docker Desktop (Start menu), wait until it says Docker is running, and try again. You do not need a Docker account: skip the sign-in. If Docker Desktop says WSL2 is missing, open PowerShell as administrator, run "wsl --install --no-distribution", and restart the machine.') }
+if (-not (Test-Native 'docker' @('compose','version'))) { Die (T '«docker compose» mangler. Oppdater Docker Desktop.' '"docker compose" is missing. Update Docker Desktop.') }
 
-$mem = & docker info --format '{{.MemTotal}}' 2>$null
+$mem = $null
+$oldEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+try { $mem = & docker info --format '{{.MemTotal}}' 2>$null } catch { } finally { $ErrorActionPreference = $oldEap }
 if ($mem -and ([double]$mem / 1GB) -lt 3) {
   Warn ((T 'Docker har bare ca. {0:N1} GB minne. Anbefalt er minst 4 GB. Endre under Docker Desktop > Settings > Resources, eller i .wslconfig.' 'Docker has only about {0:N1} GB of memory. At least 4 GB is recommended. Change it under Docker Desktop > Settings > Resources, or in .wslconfig.') -f ([double]$mem / 1GB))
 }
@@ -205,7 +213,8 @@ if ($RegHost -in @('license.itilitilabs.com', 'license.labcore.no')) {
       $Key = Read-Host (T 'Lisensnøkkel (OUP-...)' 'License key (OUP-...)')
     }
     if (-not $Key) { Die (T "Lisensnøkkel mangler. Sett `$env:OUP_LICENSE_KEY og kjør på nytt. Gratisnøkkel: https://$RegHost/gratis" "License key is missing. Set `$env:OUP_LICENSE_KEY and run again. Free key: https://$RegHost/gratis") }
-    $Key | & docker login $RegHost -u lisens --password-stdin *> $null
+    $oldEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $Key | & docker login $RegHost -u lisens --password-stdin *> $null } catch { } finally { $ErrorActionPreference = $oldEap }
     if ($LASTEXITCODE -ne 0) { Die (T 'Innloggingen i registeret feilet. Sjekk nøkkelen (og at lisensen ikke er utløpt).' 'Login to the registry failed. Check the key (and that the license has not expired).') }
     Say (T 'Innlogget i registeret.' 'Logged in to the registry.')
   }
