@@ -14,6 +14,7 @@
   Uten lokal fil: irm https://raw.githubusercontent.com/itilitias/odoo-upgrade-install/main/uninstall.ps1 | iex
   (da slettes alt bare hvis du først setter `$env:OUP_PURGE='1'`).
 
+  OUP_STYLE=full|short velger utfyllende eller korte forklaringer (ellers spørres du).
   Valg (miljøvariabler): OUP_DIR (mappen panelet ligger i), OUP_YES=1 (ikke spør; -Purge krever likevel at du skriver SLETT),
   OUP_CONFIRM=SLETT (bekreftelse for -Purge uten terminal), OUP_LANG=nb eller en (språk på meldingene), OUP_PURGE=1 (samme som -Purge når skriptet kjøres med irm | iex).
 #>
@@ -33,13 +34,40 @@ $Lang = if ($env:OUP_LANG) { $env:OUP_LANG } else { (Get-UICulture).Name }
 $Nb = $Lang -match '^(nb|nn|no)'
 function T($no, $en) { if ($Nb) { $no } else { $en } }
 function Say($t) { Write-Host $t }
-function Die($t) { Write-Host "$(T 'FEIL' 'ERROR'): $t" -ForegroundColor Red; throw $t }
+function Die($t) { Write-Host "$(T 'FEIL' 'ERROR'): $t" -ForegroundColor Red; Write-Host (T "Kom du ikke videre? Ta et skjermbilde av hele vinduet og send det til oss. Ingenting er slettet med mindre skriptet sa at det var ferdig." "Stuck? Take a screenshot of the whole window and send it to us. Nothing is deleted unless the script said it was done."); throw $t }
 function Lines($cmdOutput) { @($cmdOutput | Where-Object { $_ -and "$_".Trim() }) }
+
+$Style = if ($env:OUP_STYLE -in @('short','full')) { $env:OUP_STYLE } else { '' }
+if (-not $Style) {
+  $Style = 'full'
+  if (-not $Yes -and [Environment]::UserInteractive) {
+    Say ''
+    Say (T "Hvor mye forklaring vil du ha underveis?" "How much explanation do you want along the way?")
+    Say (T "  1) Utfyllende: jeg forklarer hva hvert steg er og hvorfor (anbefalt hvis du er usikker)" "  1) Detailed: I explain what each step is and why (recommended if you are unsure)")
+    Say (T "  2) Kort: bare hva som skjer" "  2) Short: just what is happening")
+    $ans = Read-Host (T "Velg 1 eller 2 [1]" "Choose 1 or 2 [1]")
+    if ($ans -match '^\s*2') { $Style = 'short' }
+  }
+}
+$Full = ($Style -eq 'full')
+function Explain($t) { if ($Full) { Say ('  ' + $t) } }
+function Step($n, $no, $en) { Say ''; Say (T "Steg $n av 4: $no" "Step $n of 4: $en") }
+
+Say ''
+Say (T "Denne avinstallasjonen har 4 steg:" "This uninstall has 4 steps:")
+Say (T "  1. Se hva som finnes" "  1. See what is there")
+Say (T "  2. Bekrefte hva som fjernes" "  2. Confirm what will be removed")
+Say (T "  3. Frigjøre lisensnøkkelen og fjerne panelet" "  3. Release the license key and remove the panel")
+Say (T "  4. Valgfritt: fjerne Docker og WSL" "  4. Optional: remove Docker and WSL")
+Say ''
+Say (T "Du blir spurt før noe fjernes. Standard fjerner programmene, men beholder dataene dine." "You are asked before anything is removed. By default the programs are removed, but your data is kept.")
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Die (T 'Docker finnes ikke på denne maskinen, så det er ingenting å fjerne her.' 'Docker is not installed on this machine, so there is nothing to remove here.') }
 if (-not (Test-Native 'docker' @('info'))) { Die (T 'Docker svarer ikke. Start Docker Desktop og prøv igjen.' 'Docker is not responding. Start Docker Desktop and try again.') }
 
 # ---------------------------------------------------------------- hva finnes
+Step 1 'Se hva som finnes' 'See what is there'
+Explain (T "Jeg ser bare på det som hører til panelet: containere (programmene som kjører), bilder (nedlastede pakker) og volumer (der dataene dine ligger). Andre programmer i Docker røres ikke." "I only look at what belongs to the panel: containers (the programs that run), images (downloaded packages) and volumes (where your data lives). Other programs in Docker are not touched.")
 # Bare det som tilhører panelet: compose-prosjektet «odoo-upgrade» og alt panelet har merket med oup.instance
 $projConts = Lines (docker ps -a --filter 'label=com.docker.compose.project=odoo-upgrade' --format '{{.Names}}')
 $instConts = Lines (docker ps -a --filter 'label=oup.instance' --format '{{.Names}}')
@@ -53,6 +81,8 @@ if (-not $projConts -and -not $instConts -and -not $instVols -and -not $projVols
   return
 }
 
+Step 2 'Bekrefte hva som fjernes' 'Confirm what will be removed'
+Explain (T "Her ser du hva som blir fjernet, og du må bekrefte. Standard beholder dataene dine (databaser, backuper, sertifikater), så du kan installere på nytt og fortsette der du slapp. -Purge sletter også dataene, og det kan ikke angres." "Here you see what will be removed, and you must confirm. By default your data is kept (databases, backups, certificates), so you can reinstall and continue where you left off. -Purge also deletes the data, and that cannot be undone.")
 Say (T 'Dette fjernes:' 'This will be removed:')
 Say ("  - " + (T "$($projConts.Count) containere fra panelpakken (panel, database, Caddy, workere, tunnel)" "$($projConts.Count) containers from the panel package (panel, database, Caddy, workers, tunnel)"))
 Say ("  - " + (T "$($instConts.Count) instans-containere som panelet har laget" "$($instConts.Count) instance containers created by the panel"))
@@ -75,6 +105,8 @@ if ($Purge) {
 }
 
 # ---------------------------------------------------------------- lisensnøkkelen
+Step 3 'Frigjøre lisensnøkkelen og fjerne panelet' 'Releasing the license key and removing the panel'
+Explain (T "Hvis panelet kjører, kan jeg først frigjøre lisensnøkkelen din, slik at du kan bruke den på en annen maskin. Deretter stopper og fjerner jeg panelet." "If the panel is running, I can first release your license key, so you can use it on another machine. Then I stop and remove the panel.")
 function Ask-Yes($q) {
   if ($Yes) { return $true }
   if (-not [Environment]::UserInteractive) { return $false }
@@ -153,6 +185,8 @@ function Ask-No($q) {
   return ($a -match '^(j|y|ja|yes)$')
 }
 
+Step 4 'Valgfritt: fjerne Docker og WSL' 'Optional: removing Docker and WSL'
+Explain (T "Docker Desktop og WSL kan brukes av andre programmer på maskinen. Jeg lar dem stå med mindre du svarer ja. Trykker du bare Enter, svarer du nei." "Docker Desktop and WSL may be used by other programs on the machine. I leave them in place unless you answer yes. If you just press Enter, you answer no.")
 $dockerRemoved = $false
 if (Get-Command docker -ErrorAction SilentlyContinue) {
   Say ''
