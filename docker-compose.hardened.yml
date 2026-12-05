@@ -1,0 +1,44 @@
+# Valgfritt, EKSPERIMENTELT (SEC-001): panelet får ikke lenger Docker-socketen direkte. En egen proxy-container sitter imellom og
+# slipper bare gjennom det panelet trenger (lage containere uten privilegier, styre bare sine egne containere og volumer).
+#
+# Bruk (krever Docker Compose 2.24 eller nyere):
+#   docker compose -f docker-compose.yml -f docker-compose.hardened.yml up -d
+# Tilbake til vanlig drift:
+#   docker compose up -d --remove-orphans
+#
+# Begrensninger i denne modusen: «Oppdater»-knappen i panelet virker ikke (den trenger socketen); oppdater med
+#   docker compose -f docker-compose.yml -f docker-compose.hardened.yml pull && docker compose -f docker-compose.yml -f docker-compose.hardened.yml up -d
+# Avviste kall står i loggen: docker compose logs dockerproxy
+services:
+  dockerproxy:
+    image: ${OUP_REGISTRY:-license.itilitilabs.com}/oup-panel:${OUP_VERSION:-rc}
+    restart: unless-stopped
+    command: ["python", "-m", "app.dockerproxy"]
+    environment:
+      DOCKERPROXY_LISTEN: /run/oup/docker.sock
+      DOCKERPROXY_UPSTREAM: /var/run/docker.sock
+      DOCKERPROXY_ALLOW_SERVICES: ${DOCKERPROXY_ALLOW_SERVICES:-caddy}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - oup-dockersock:/run/oup
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /run/oup/docker.sock"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  panel:
+    depends_on:
+      dockerproxy:
+        condition: service_healthy
+    environment:
+      DOCKER_HOST: unix:///run/oup/docker.sock
+    volumes: !override
+      - ${OUP_DATA:-oup-data}:/data
+      - caddy-config:/caddy
+      - oup-dockersock:/run/oup
+volumes:
+  oup-dockersock:
