@@ -147,7 +147,7 @@ say "$(T "Mappe: $DIR" "Folder: $DIR")"
 
 # Signerte filer (SEC-002): SHA256SUMS er signert med utgivernes SSH-nøkkel (ssh-keygen -Y). Den offentlige nøkkelen står her.
 # Er nøkkelen ikke satt ennå, advares det og installasjonen fortsetter. Hopp over kontrollen bevisst: OUP_ALLOW_UNSIGNED=1.
-OUP_SIGNER_PUBKEY='REPLACE_WITH_PUBLIC_KEY'
+OUP_SIGNER_PUBKEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIODd1+C6rwbGdapdJO/ObO16WQdVQu2vE74SoDl0tMS/'
 SIGN_ON=1
 case "$OUP_SIGNER_PUBKEY" in REPLACE_WITH_PUBLIC_KEY) SIGN_ON=0 ;; esac
 [ "${OUP_ALLOW_UNSIGNED:-0}" = "1" ] && SIGN_ON=0

@@ -198,7 +198,7 @@ Say (T "Mappe: $Dir" "Folder: $Dir")
 
 # Signerte filer (SEC-002): SHA256SUMS er signert med utgivernes SSH-nøkkel (ssh-keygen -Y). Den offentlige nøkkelen står her.
 # Er nøkkelen ikke satt ennå, advares det og installasjonen fortsetter. Hopp over kontrollen bevisst: $env:OUP_ALLOW_UNSIGNED=1.
-$SignerPubKey = 'REPLACE_WITH_PUBLIC_KEY'
+$SignerPubKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIODd1+C6rwbGdapdJO/ObO16WQdVQu2vE74SoDl0tMS/'
 $SignOn = ($SignerPubKey -ne 'REPLACE_WITH_PUBLIC_KEY') -and ($env:OUP_ALLOW_UNSIGNED -ne '1')
 
 function Get-Raw($name, $to) {
