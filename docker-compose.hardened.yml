@@ -8,6 +8,9 @@
 #
 # Begrensninger i denne modusen: «Oppdater»-knappen i panelet virker ikke (den trenger socketen); oppdater med
 #   docker compose -f docker-compose.yml -f docker-compose.hardened.yml pull && docker compose -f docker-compose.yml -f docker-compose.hardened.yml up -d
+# Proxyen styrer bare containere og volumer som tilhører denne installasjonen (SEC-022/024); alt annet på verten (Coolify,
+# andre apper) er usynlig for panelet. Eldre instanser, laget før dette, kjennes igjen på at de står på samme nettverk som proxyen.
+# Prøv at det virker (lager og fjerner midlertidige lokkeduer):  sh test-dockerproxy-live.sh
 # Avviste kall står i loggen: docker compose logs dockerproxy
 services:
   dockerproxy:
@@ -18,9 +21,13 @@ services:
       DOCKERPROXY_LISTEN: /run/oup/docker.sock
       DOCKERPROXY_UPSTREAM: /var/run/docker.sock
       DOCKERPROXY_ALLOW_SERVICES: ${DOCKERPROXY_ALLOW_SERVICES:-caddy}
+      # Installasjonens varige ID (SEC-024): ressursene proxyen lager merkes med den, og bare de (og tjenestene i dette
+      # Compose-prosjektet) kan styres. Lagres i et volum bare proxyen ser. Ikke slett volumet oup-proxy-state uten å vite hva du gjør.
+      DOCKERPROXY_STATE: /state/install-id
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - oup-dockersock:/run/oup
+      - oup-proxy-state:/state
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -42,3 +49,4 @@ services:
       - oup-dockersock:/run/oup
 volumes:
   oup-dockersock:
+  oup-proxy-state:
