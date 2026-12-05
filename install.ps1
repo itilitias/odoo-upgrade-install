@@ -196,10 +196,41 @@ New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 Set-Location $Dir
 Say (T "Mappe: $Dir" "Folder: $Dir")
 
+# Signerte filer (SEC-002): SHA256SUMS er signert med utgivernes SSH-nøkkel (ssh-keygen -Y). Den offentlige nøkkelen står her.
+# Er nøkkelen ikke satt ennå, advares det og installasjonen fortsetter. Hopp over kontrollen bevisst: $env:OUP_ALLOW_UNSIGNED=1.
+$SignerPubKey = 'REPLACE_WITH_PUBLIC_KEY'
+$SignOn = ($SignerPubKey -ne 'REPLACE_WITH_PUBLIC_KEY') -and ($env:OUP_ALLOW_UNSIGNED -ne '1')
+
+function Get-Raw($name, $to) {
+  if (Test-Path -LiteralPath $BaseUrl -PathType Container) { Copy-Item (Join-Path $BaseUrl $name) $to -Force }
+  else { Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$name" -OutFile $to }
+}
+
+$SumDir = $null; $Sums = @{}
+if ($SignOn) {
+  $sk = Get-Command ssh-keygen.exe -ErrorAction SilentlyContinue
+  if (-not $sk) { throw (T 'ssh-keygen (Windows-funksjonen «OpenSSH-klient») trengs for å kontrollere signaturen. Installer den, eller sett $env:OUP_ALLOW_UNSIGNED=1 på eget ansvar.' 'ssh-keygen (the Windows feature "OpenSSH Client") is needed to verify the signature. Install it, or set $env:OUP_ALLOW_UNSIGNED=1 at your own risk.') }
+  $SumDir = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+  New-Item -ItemType Directory -Path $SumDir | Out-Null
+  Get-Raw 'SHA256SUMS' (Join-Path $SumDir 'SHA256SUMS')
+  Get-Raw 'SHA256SUMS.sig' (Join-Path $SumDir 'SHA256SUMS.sig')
+  [System.IO.File]::WriteAllText((Join-Path $SumDir 'allowed_signers'), "oup-release $SignerPubKey`n", (New-Object System.Text.UTF8Encoding($false)))
+  $p = Start-Process -FilePath $sk.Source -ArgumentList @('-Y','verify','-f',(Join-Path $SumDir 'allowed_signers'),'-I','oup-release','-n','oup-install','-s',(Join-Path $SumDir 'SHA256SUMS.sig')) `
+        -RedirectStandardInput (Join-Path $SumDir 'SHA256SUMS') -RedirectStandardOutput (Join-Path $SumDir 'out.txt') -RedirectStandardError (Join-Path $SumDir 'err.txt') -NoNewWindow -Wait -PassThru
+  if ($p.ExitCode -ne 0) { throw (T 'Signaturen på filene stemmer ikke. Installasjonen er stoppet fordi filene kan være endret.' 'The signature on the files does not match. The installation was stopped because the files may have been changed.') }
+  foreach ($l in (Get-Content (Join-Path $SumDir 'SHA256SUMS') -Encoding UTF8)) { if ($l -match '^([0-9a-f]{64})\s+\*?(.+)$') { $Sums[$Matches[2]] = $Matches[1] } }
+  Say (T 'Signaturen er kontrollert.' 'Signature verified.')
+} else {
+  Write-Warning (T 'Filene er ikke kontrollert mot en signatur.' 'The files are not verified against a signature.')
+}
+
 function Get-RepoFile($name) {
   $tmp = "$name.new"
-  if (Test-Path -LiteralPath $BaseUrl -PathType Container) { Copy-Item (Join-Path $BaseUrl $name) $tmp -Force }
-  else { Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$name" -OutFile $tmp }
+  Get-Raw $name $tmp
+  if ($SignOn) {
+    $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $tmp).Hash.ToLower()
+    if (-not $Sums.ContainsKey($name) -or $Sums[$name] -ne $got) { Remove-Item -Force $tmp; throw (T "Kontrollsummen for $name stemmer ikke med den signerte listen." "The checksum for $name does not match the signed list.") }
+  }
   Move-Item -Force $tmp $name
 }
 Get-RepoFile 'docker-compose.yml'
