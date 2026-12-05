@@ -42,7 +42,7 @@ x-worker: &worker
 
 services:
   db:
-    image: postgres:17
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -141,7 +141,7 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:${PANEL_PORT:-8100}:8000"
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -162,7 +162,7 @@ services:
   # Valgfri: Cloudflare Tunnel, så du slipper å åpne port 80 og 443. Slå på med COMPOSE_PROFILES=tunnel og
   # CLOUDFLARE_TUNNEL_TOKEN i .env. I Cloudflare peker du vertsnavnet (*.firma.no) til http://caddy:80.
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:latest@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     restart: unless-stopped
     profiles: ["tunnel"]
     security_opt:
