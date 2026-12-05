@@ -183,3 +183,11 @@ Det rører bare det som hører til panelet: compose-prosjektet `odoo-upgrade` og
 * `.env.example`: alle valg. Installasjonen lager `.env` av den.
 
 Agenten som installeres i kundens Odoo ligger i [odoo-upgrade-agent](https://github.com/itilitias/odoo-upgrade-agent). Åpen kildekode-komponenter og lisensene deres: se [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Signerte filer (SEC-002)
+
+Installasjonsfilene er sjekket mot `SHA256SUMS`, som utgiveren signerer med en SSH-nøkkel (`ssh-keygen -Y sign`). Installerne kontrollerer signaturen mot den offentlige nøkkelen som står i `install.sh` og `install.ps1`, og stopper hvis noe ikke stemmer. Krever `ssh-keygen` (OpenSSH 8.0+; på Windows funksjonen «OpenSSH-klient»). Hopp over bare bevisst: `OUP_ALLOW_UNSIGNED=1`.
+
+Utgiver: se `tools/sign-release.sh`. Nøkkelen lages én gang med `ssh-keygen -t ed25519 -f oup-release-key -C oup-release`; hver endring i de listede filene må signeres på nytt før den committes.
+
+Signeringen er av til den offentlige nøkkelen er satt (da advarer installerne om at filene ikke er kontrollert).

@@ -145,12 +145,47 @@ mkdir -p "$DIR"
 cd "$DIR"
 say "$(T "Mappe: $DIR" "Folder: $DIR")"
 
-fetch() {  # fetch <navn>
+# Signerte filer (SEC-002): SHA256SUMS er signert med utgivernes SSH-nøkkel (ssh-keygen -Y). Den offentlige nøkkelen står her.
+# Er nøkkelen ikke satt ennå, advares det og installasjonen fortsetter. Hopp over kontrollen bevisst: OUP_ALLOW_UNSIGNED=1.
+OUP_SIGNER_PUBKEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIODd1+C6rwbGdapdJO/ObO16WQdVQu2vE74SoDl0tMS/'
+SIGN_ON=1
+case "$OUP_SIGNER_PUBKEY" in REPLACE_WITH_PUBLIC_KEY) SIGN_ON=0 ;; esac
+[ "${OUP_ALLOW_UNSIGNED:-0}" = "1" ] && SIGN_ON=0
+
+raw_fetch() {  # raw_fetch <navn> <til>
   case "$BASE_URL" in
-    file://*|/*) cp "${BASE_URL#file://}/$1" "$1.new" ;;
+    file://*|/*) cp "${BASE_URL#file://}/$1" "$2" ;;
     *) have curl || die "$(T "curl mangler." "curl is missing.")"
-       curl -fsSL "$BASE_URL/$1" -o "$1.new" ;;
+       curl -fsSL "$BASE_URL/$1" -o "$2" ;;
   esac
+}
+
+sha256_of() {
+  if have sha256sum; then sha256sum "$1" | cut -d' ' -f1
+  elif have shasum; then shasum -a 256 "$1" | cut -d' ' -f1
+  else die "$(T "sha256sum eller shasum mangler." "sha256sum or shasum is missing.")"; fi
+}
+
+if [ "$SIGN_ON" = 1 ]; then
+  have ssh-keygen || die "$(T "ssh-keygen (OpenSSH 8.0 eller nyere) trengs for å kontrollere signaturen. Installer openssh-client, eller kjør med OUP_ALLOW_UNSIGNED=1 på eget ansvar." "ssh-keygen (OpenSSH 8.0 or newer) is needed to verify the signature. Install openssh-client, or run with OUP_ALLOW_UNSIGNED=1 at your own risk.")"
+  SUMDIR="$(mktemp -d)"; trap 'rm -rf "$SUMDIR"' EXIT
+  raw_fetch SHA256SUMS "$SUMDIR/SHA256SUMS" || die "$(T "Fikk ikke hentet SHA256SUMS." "Could not fetch SHA256SUMS.")"
+  raw_fetch SHA256SUMS.sig "$SUMDIR/SHA256SUMS.sig" || die "$(T "Fikk ikke hentet SHA256SUMS.sig." "Could not fetch SHA256SUMS.sig.")"
+  printf 'oup-release %s\n' "$OUP_SIGNER_PUBKEY" > "$SUMDIR/allowed_signers"
+  ssh-keygen -Y verify -f "$SUMDIR/allowed_signers" -I oup-release -n oup-install -s "$SUMDIR/SHA256SUMS.sig" < "$SUMDIR/SHA256SUMS" >/dev/null 2>&1 \
+    || die "$(T "Signaturen på filene stemmer ikke. Installasjonen er stoppet fordi filene kan være endret." "The signature on the files does not match. The installation was stopped because the files may have been changed.")"
+  say "$(T "Signaturen er kontrollert." "Signature verified.")"
+else
+  warn "$(T "Filene er ikke kontrollert mot en signatur." "The files are not verified against a signature.")"
+fi
+
+fetch() {  # fetch <navn>
+  raw_fetch "$1" "$1.new"
+  if [ "$SIGN_ON" = 1 ]; then
+    want="$(awk -v f="$1" '$2 == f || $2 == "*" f {print $1}' "$SUMDIR/SHA256SUMS")"
+    [ -n "$want" ] && [ "$(sha256_of "$1.new")" = "$want" ] \
+      || { rm -f "$1.new"; die "$(T "Kontrollsummen for $1 stemmer ikke med den signerte listen." "The checksum for $1 does not match the signed list.")"; }
+  fi
   mv "$1.new" "$1"
 }
 
