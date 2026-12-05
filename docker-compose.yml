@@ -114,6 +114,9 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Kjør installasjonsskriptet, eller kopier .env.example til .env}
       DATA_DIR: /data
       PANEL_URL: ${PANEL_URL:-}
+      # REQUIRE_HTTPS=1: panelet starter ikke uten https:// i PANEL_URL. FORWARDED_ALLOW_IPS: hvilke adresser panelet stoler på for X-Forwarded-*.
+      REQUIRE_HTTPS: ${REQUIRE_HTTPS:-}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       RETENTION_DAYS: ${RETENTION_DAYS:-30}
       REPORT_COMPANY: ${REPORT_COMPANY:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
